@@ -31,8 +31,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # VsixPublisher ne gere -oidc qu'a partir des paquets 18.x ; celui du projet (17.14) ne l'a pas.
-  VSSDK_BUILDTOOLS_VERSION: '18.13.1091'
   VSIX_PATH: src\ClaudeCodeVsMcp\bin\Release\ClaudeCodeVsMcp.vsix
 
 jobs:
@@ -110,23 +108,13 @@ jobs:
           & gh @arguments
           if ($LASTEXITCODE -ne 0) { throw "gh release create a echoue (code $LASTEXITCODE)." }
 
-      - name: Recuperer VsixPublisher
-        id: publisher
-        shell: pwsh
-        run: |
-          $version = $env:VSSDK_BUILDTOOLS_VERSION
-          $dir = Join-Path $env:RUNNER_TEMP 'vssdk'
-          $nupkg = Join-Path $env:RUNNER_TEMP 'vssdk.zip'
-          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" -OutFile $nupkg
-          Expand-Archive $nupkg $dir -Force
-          $exe = Join-Path $dir 'tools\VSSDK\bin\VsixPublisher.exe'
-          if (-not (Test-Path $exe)) { throw "VsixPublisher.exe absent du paquet $version." }
-          "exe=$exe" >> $env:GITHUB_OUTPUT
-
+      # VsixPublisher seul ne suffit pas (decembre 2026) : 18.13.1091 echoue a l'envoi avec
+      # VS30063, et son echange -oidc natif omet l'api-version (microsoft/vsmarketplace#2310).
+      # L'action fait l'echange OIDC elle-meme et epingle BuildTools 18.12.1606.
+      # Epinglee par SHA (= v2.2.3) : elle manipule le jeton de publication.
       - name: Publier sur le Visual Studio Marketplace
-        shell: pwsh
-        env:
-          PUBLISHER: ${{ steps.publisher.outputs.exe }}
-        run: |
-          & $env:PUBLISHER publish -payload $env:VSIX_PATH -publishManifest src\ClaudeCodeVsMcp\publishManifest.json -oidc
-          if ($LASTEXITCODE -ne 0) { throw "VsixPublisher a echoue (code $LASTEXITCODE)." }
+        uses: madskristensen/publish-marketplace@13c084dbc985120c3e88f5cb194df3b97f39ad3b # v2.2.3
+        with:
+          extension-file: ${{ env.VSIX_PATH }}
+          publish-manifest-file: src/ClaudeCodeVsMcp/publishManifest.json
+          oidc: true

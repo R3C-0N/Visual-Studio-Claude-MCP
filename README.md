@@ -486,9 +486,16 @@ The extension's log is written to the **Claude MCP** pane and duplicated in
 pwsh tools\Build.ps1              # builds, produces the .vsix
 pwsh tools\Build.ps1 -Install     # installs (Visual Studio closed, elevated terminal)
 pwsh tools\Smoke-Test.ps1         # tests the server over raw HTTP, without Claude Code
-pwsh tools\New-Release.ps1        # tags, pushes and publishes a release
-pwsh tools\Publish-Marketplace.ps1  # publishes the Release .vsix to the Visual Studio Marketplace
+pwsh tools\New-Release.ps1        # checks, builds, tags and pushes: the Publish workflow takes over
+pwsh tools\Publish-Marketplace.ps1  # fallback: publishes the local Release .vsix with a PAT
 ```
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/publish.yml`. It builds on a Windows runner,
+creates the GitHub release with the `.vsix` (notes come from the annotated tag's message) and
+publishes to the Marketplace through trusted publishing, so no token is stored. The Marketplace
+policy names this repository and the file `publish.yml`: renaming the workflow breaks
+publishing until the policy is updated. To retry a tag that is already pushed, run the workflow
+by hand from the Actions tab.
 
 `F5` deploys to the experimental hive (`/rootsuffix Exp`) without touching your main
 installation.

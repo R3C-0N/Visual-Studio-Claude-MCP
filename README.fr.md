@@ -499,9 +499,16 @@ Le journal de l'extension est écrit dans le pane **Claude MCP** et dupliqué da
 pwsh tools\Build.ps1              # compile, produit le .vsix
 pwsh tools\Build.ps1 -Install     # installe (Visual Studio fermé, terminal élevé)
 pwsh tools\Smoke-Test.ps1         # teste le serveur en HTTP brut, sans Claude Code
-pwsh tools\New-Release.ps1        # étiquette, pousse et publie une release
-pwsh tools\Publish-Marketplace.ps1  # publie le .vsix Release sur le Visual Studio Marketplace
+pwsh tools\New-Release.ps1        # vérifie, compile, étiquette et pousse : le workflow Publish prend la suite
+pwsh tools\Publish-Marketplace.ps1  # secours : publie le .vsix Release local avec un PAT
 ```
+
+Le push d'un tag `vX.Y.Z` lance `.github/workflows/publish.yml`. Il compile sur un runner
+Windows, crée la release GitHub avec le `.vsix` (les notes viennent du message du tag annoté) et
+publie sur le Marketplace par trusted publishing, sans jeton stocké. La politique du Marketplace
+nomme ce dépôt et le fichier `publish.yml` : renommer le workflow casse la publication tant que
+la politique n'est pas mise à jour. Pour relancer un tag déjà poussé, lancer le workflow à la
+main depuis l'onglet Actions.
 
 `F5` déploie dans la ruche expérimentale (`/rootsuffix Exp`) sans toucher à votre installation
 principale.

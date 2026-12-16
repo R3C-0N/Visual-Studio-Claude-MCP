@@ -1,17 +1,20 @@
 <#
 .SYNOPSIS
-    Publie une release GitHub a partir de la version du manifeste.
+    Etiquette et pousse une version ; le workflow GitHub Actions publie ensuite.
 
 .DESCRIPTION
     La version n'est jamais saisie ici : elle est lue dans source.extension.vsixmanifest,
-    seule source de verite du projet. Le script verifie, compile, etiquette et publie.
+    seule source de verite du projet. Le script verifie, compile, etiquette et pousse.
 
     Enchainement :
       1. arbre de travail propre et branche a jour
       2. compilation Release, puis controle que le .vsix porte bien la version attendue
-      3. tag annote vX.Y.Z, refuse d'ecraser un tag existant
+      3. tag annote vX.Y.Z portant les notes de release, refuse d'ecraser un tag existant
       4. push de la branche et du tag
-      5. release GitHub avec le .vsix attache
+
+    Le push du tag declenche .github\workflows\publish.yml, qui recompile, cree la release
+    GitHub avec le .vsix et publie sur le Visual Studio Marketplace. La compilation locale sert
+    a echouer ici, avant de creer un tag, plutot que dans le workflow.
 
 .EXAMPLE
     pwsh tools\New-Release.ps1 -WhatIf
@@ -22,11 +25,9 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    # Notes de release. Par defaut, GitHub les genere depuis les commits.
+    # Notes de release (Markdown), stockees dans le message du tag. Par defaut, GitHub les
+    # genere depuis les commits.
     [string] $Notes,
-
-    # Publie en brouillon, pour relire avant de rendre visible.
-    [switch] $Draft,
 
     # Autorise la publication depuis une branche autre que la branche par defaut.
     [switch] $AllowAnyBranch
@@ -104,31 +105,30 @@ try {
 
     # --- 4. Tag et push ---------------------------------------------------------
 
-    if (-not $PSCmdlet.ShouldProcess("$tag sur origin", 'creer le tag, pousser et publier la release')) {
+    if (-not $PSCmdlet.ShouldProcess("$tag sur origin", 'creer le tag et le pousser (declenche la publication)')) {
         Write-Host "`nArret avant publication (-WhatIf). Tout est verifie et compile." -ForegroundColor Yellow
         return
     }
 
-    git tag -a $tag -m "Version $version"
-    git push origin $branch
-    git push origin $tag
-
-    # --- 5. Release GitHub ------------------------------------------------------
-
-    $arguments = @('release', 'create', $tag, $vsixPath,
-                   '--title', "v$version",
-                   '--target', $branch)
-
-    if ($Notes) { $arguments += @('--notes', $Notes) } else { $arguments += '--generate-notes' }
-    if ($Draft) { $arguments += '--draft' }
-
-    & gh @arguments
-    if ($LASTEXITCODE -ne 0) {
-        throw "gh release create a echoue. Le tag $tag est pousse : corriger puis relancer uniquement la creation de la release."
+    # Le message du tag porte les notes de release que le workflow reprend. Passe par un
+    # fichier en mode verbatim, pour que git ne retire pas les titres Markdown commencant par #.
+    $message = if ($Notes) { $Notes } else { "Version $version" }
+    $messageFile = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllText($messageFile, $message, (New-Object System.Text.UTF8Encoding($false)))
+        git tag -a $tag -F $messageFile --cleanup=verbatim
+        if ($LASTEXITCODE -ne 0) { throw "git tag a echoue." }
     }
+    finally { Remove-Item $messageFile -ErrorAction SilentlyContinue }
 
-    Write-Host "`nRelease $tag publiee." -ForegroundColor Green
-    gh release view $tag --json url --jq '.url'
+    git push origin $branch
+    if ($LASTEXITCODE -ne 0) { throw "Le push de $branch a echoue. Le tag $tag n'existe qu'en local." }
+    git push origin $tag
+    if ($LASTEXITCODE -ne 0) { throw "Le push du tag $tag a echoue." }
+
+    Write-Host "`nTag $tag pousse. Le workflow Publish cree la release et publie sur le Marketplace :" -ForegroundColor Green
+    $repoUrl = (gh repo view --json url --jq '.url').Trim()
+    Write-Host "$repoUrl/actions/workflows/publish.yml"
 }
 finally {
     Pop-Location

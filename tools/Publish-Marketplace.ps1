@@ -1,8 +1,11 @@
 <#
 .SYNOPSIS
-    Publie le .vsix compile sur le Visual Studio Marketplace.
+    Publie le .vsix compile sur le Visual Studio Marketplace, depuis ce poste.
 
 .DESCRIPTION
+    Solution de secours : la publication normale passe par le workflow
+    .github\workflows\publish.yml (trusted publishing, sans jeton), declenche par le push du tag.
+
     Le jeton (PAT Azure DevOps, scope Marketplace > Manage) est lu dans la variable
     d'environnement VSMARKETPLACE_PAT, a defaut dans le .env a la racine du depot sous la
     forme TOKEN=xxx. Il n'est jamais affiche.

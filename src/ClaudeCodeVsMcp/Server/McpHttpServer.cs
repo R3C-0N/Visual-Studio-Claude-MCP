@@ -68,7 +68,8 @@ namespace ClaudeCodeVsMcp.Server
             if (listener == null)
             {
                 ExtensionLog.Error("Aucun port libre entre " + PortAllocator.InstancePortFirst +
-                                   " et " + PortAllocator.InstancePortLast + ". Serveur MCP non demarre.");
+                                   " et " + PortAllocator.InstancePortLast +
+                                   ", ni parmi les ports attribues par le systeme. Serveur MCP non demarre.");
                 return false;
             }
 
